@@ -2,3 +2,7 @@ BuildScripts
 SourceStream
 SplashBuilder
 configuration
+
+__pycache__
+mermaid.log
+workspace
