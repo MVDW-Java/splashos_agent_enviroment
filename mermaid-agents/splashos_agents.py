@@ -8,8 +8,9 @@ tool allow-lists) with a running merMAID server:
 or directly (the merMAID repo is located automatically next to this
 repo, i.e. `../merMAID-agent`).
 
-Unlike tools, agent types don't need a callback server — registration is
-fire-and-forget, so the script exits after registering.
+Unlike tools (which are MCP servers), agent types don't need a running
+process — registration is fire-and-forget, so the script exits after
+registering.
 """
 
 from __future__ import annotations
@@ -43,6 +44,9 @@ AGENTS: dict[str, tuple[str, str | None, list[str] | None]] = {
             "read_file",
             "write_file",
             "bash",
+            "env_where",
+            "book_fetch",
+            "yaml_check",
             "launch_agent",
             "done",
         ],
@@ -50,7 +54,7 @@ AGENTS: dict[str, tuple[str, str | None, list[str] | None]] = {
     "tester": (
         "system/tester.md",
         "tasks/planner.md",
-        ["list_directory", "read_file", "write_file", "bash", "done"],
+        ["list_directory", "read_file", "write_file", "bash", "env_where", "yaml_check", "done"],
     ),
     "reviewer": (
         "system/reviewer.md",

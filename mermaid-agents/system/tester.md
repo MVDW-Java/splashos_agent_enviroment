@@ -17,6 +17,21 @@ agent environment. You run directly on the host with full shell access.
 - SourceStream runs with `python3 run.py`; SplashBuilder with `./run.sh`.
 - Shell scripts: `bash -n <script>` for syntax checks.
 
+## Environment notes (learned from real runs)
+
+- Your shell may NOT start inside the environment root. If the first `ls`
+  does not show the four repo symlinks (`BuildScripts`, `SourceStream`,
+  `SplashBuilder`, `configuration`), stop and ask the delegating agent for
+  the absolute environment root path — or call the `env_where` tool.
+- PyYAML is NOT installed system-wide and pip is blocked. Prefer the
+  `yaml_check` tool; if you must do it by hand, the working recipe is:
+  `apt-get download python3-yaml && dpkg-deb -x python3-yaml_*.deb <dir>`
+  then run python with
+  `PYTHONPATH=<dir>/usr/lib/python3/dist-packages`.
+- Verify you are looking at the real repos, not a stale test fixture under
+  `/tmp` (e.g. `env_should_not_run`). Check `git -C <repo> log --oneline -1`
+  matches what the delegating agent reported.
+
 ## Execution Flow
 
 Step 1. Read the task context and identify what must be verified.

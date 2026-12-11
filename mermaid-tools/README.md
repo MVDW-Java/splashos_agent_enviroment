@@ -1,8 +1,9 @@
-# SplashOS custom tools for merMAID
+# SplashOS tools for merMAID (MCP server)
 
 SplashOS-specific tools for the [merMAID](https://github.com/MVDW-SplashOS/merMAID-agent)
-agent server. merMAID itself is generic; everything domain-specific lives
-here as a plain Python tool script.
+agent daemon. merMAID itself is generic; everything domain-specific lives
+here as an [MCP](https://modelcontextprotocol.io) server (Model Context
+Protocol, spec revision 2025-06-18, stdio transport).
 
 ## Tools
 
@@ -12,27 +13,23 @@ here as a plain Python tool script.
 
 ## Usage
 
-Start the merMAID server, then register the tools:
+Attach the tools to a running merMAID server — merMAID spawns this script
+as a subprocess and speaks MCP over its stdio:
 
 ```bash
 mermaid start
-mermaid tool register ~/Documents/GitHub/splashos_agent_enviroment/mermaid-tools/splashos_tools.py
+mermaid mcp attach splashos \
+    --script ~/Documents/GitHub/splashos_agent_enviroment/mermaid-tools/splashos_tools.py
 ```
 
-The script runs in the background and hosts the local callback server the
-merMAID server routes tool calls through. Re-running the command replaces
-the previous instance.
+Re-running the command replaces the previous instance. `./splash-agent.py`
+does this automatically on every run (`--setup` or a task).
 
 ## Writing your own
 
-Copy `splashos_tools.py` as a template: define an OpenAI-style function
-schema, a handler function receiving the tool arguments dict, and call
-`register_tool(schema, handler, agents=[...])`. The script uses the
-`mermaidclient` library (from the merMAID repo) to ensure the server is
-running, and `mermaid.custom_tools` to host the callback server. See the
-merMAID README ("Custom tools" and "Python library") for details.
-
-Note: the merMAID repo must be importable — run via
-`mermaid tool register` (which runs it from the merMAID environment) or set
-`PYTHONPATH=~/Documents/GitHub/merMAID-agent` when running the script
-directly.
+Copy `splashos_tools.py` as a template: build an `McpServer` from
+`lib.mcp_server` (in the merMAID repo), decorate handlers with
+`@SERVER.tool(name, description, input_schema)`, and call `SERVER.serve()`.
+The script bootstraps `sys.path` to the sibling merMAID repo itself, so it
+runs anywhere without a virtualenv. Since it is a plain MCP server, it also
+works under any other MCP host.

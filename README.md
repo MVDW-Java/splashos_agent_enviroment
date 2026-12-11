@@ -11,14 +11,18 @@ This repository is the working environment for building [SplashOS](https://githu
 
 > **Agents:** see [AGENTS.md](./AGENTS.md) for how this environment works, the per-repo commit rules, and toolchain conventions before making changes.
 
-## merMAID custom tools
+## merMAID tools (MCP)
 
-[`mermaid-tools/`](./mermaid-tools) holds the SplashOS **custom tools** for
-the [merMAID](https://github.com/MVDW-SplashOS/merMAID-agent) agent server,
+[`mermaid-tools/`](./mermaid-tools) holds the SplashOS **tools** for the
+[merMAID](https://github.com/MVDW-SplashOS/merMAID-agent) agent server,
 e.g. `env_bootstrap` (creates a dedicated SplashOS build environment).
-merMAID itself is generic; all domain behavior lives here. Register them
+They are exposed as an MCP server (Model Context Protocol, stdio);
+merMAID itself is generic, all domain behavior lives here. Attach them
 with a running server:
 
 ```bash
-mermaid tool register ~/Documents/GitHub/splashos_agent_enviroment/mermaid-tools/splashos_tools.py
+mermaid mcp attach splashos \
+    --script ~/Documents/GitHub/splashos_agent_enviroment/mermaid-tools/splashos_tools.py
 ```
+
+or just run `./splash-agent.py` (does it automatically).

@@ -1,0 +1,7 @@
+{
+    "mcpServers": {
+        "splashos": {
+            "command": "/home/mvdw/Documents/GitHub/splashos_agent_enviroment/mermaid-tools/splashos_tools.py"
+        }
+    }
+}

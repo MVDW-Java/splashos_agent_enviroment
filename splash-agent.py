@@ -9,25 +9,24 @@ Usage:
     ./splash-agent.py --status 3         # show task 3
     ./splash-agent.py --list             # list queued/finished tasks
     ./splash-agent.py --stop             # stop the current run
+    ./splash-agent.py --continue 3       # re-queue task 3 and wait
 
 What it does on a task run:
 
 1. locates the merMAID repo (sibling of this repo) and imports `lib`;
 2. starts the merMAID server in the background if it is not running;
-3. (re)registers the SplashOS agent types from `mermaid-agents/` and the
-   custom tools from `mermaid-tools/` (hot-reload friendly, replace=True);
-4. queues the task and polls until it completes or fails, streaming status;
+3. (re)registers the SplashOS agent types from `mermaid-agents/` and
+   attaches the SplashOS tools as an MCP server (stdio) from
+   `mermaid-tools/` — hot-reload friendly, re-attach replaces;
+4. queues the task and polls until it completes or fails, streaming live
+   model output from the server's /live endpoint;
 5. prints the result and exits 0 (completed) or 1 (failed/timeout).
-
-The process must stay alive while the task runs because the custom tools
-host a localhost callback server the merMAID server POSTs to.
 """
 
 from __future__ import annotations
 
 import argparse
 import importlib.util
-import os
 import sys
 import time
 from pathlib import Path
@@ -49,6 +48,8 @@ if str(MERMAID_REPO) not in sys.path:
 
 from lib import MermaidClient, MermaidServerError  # noqa: E402
 
+MCP_SERVER_NAME = "splashos"
+
 
 def _load_module(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -61,15 +62,9 @@ def ensure_server(client: MermaidClient) -> None:
     if client.is_running():
         return
     print("-> starting merMAID server ...")
-    # start_server() launches `python3 -m server.server`, which must run from
-    # the merMAID repo root for the module (and its .env) to be found.
-    cwd = os.getcwd()
-    os.chdir(MERMAID_REPO)
-    try:
-        started = client.start_server()
-    finally:
-        os.chdir(cwd)
-    if not started:
+    # lib.start_server() runs the daemon from its own repo root, so no
+    # chdir is needed here.
+    if not client.start_server():
         raise SystemExit(
             f"error: merMAID server did not start; check {client._log_path()}"
         )
@@ -90,13 +85,20 @@ def register_agents(client: MermaidClient) -> int:
     return len(agents_mod.AGENTS)
 
 
-def register_tools(client: MermaidClient) -> None:
-    """(Re)register the SplashOS custom tools (callback server hosted here)."""
-    from client.custom_tools import register_tool  # noqa: E402
+def attach_tools(client: MermaidClient) -> None:
+    """Attach the SplashOS tools as a stdio MCP server.
 
-    tools_mod = _load_module(TOOLS_DIR / "splashos_tools.py", "splashos_tools")
-    register_tool(tools_mod.ENV_BOOTSTRAP_SCHEMA, tools_mod.env_bootstrap, replace=True)
-    print("registered tool: env_bootstrap")
+    The merMAID daemon spawns mermaid-tools/splashos_tools.py and speaks
+    MCP over its stdio; re-attaching replaces a previous instance.
+    """
+    script = TOOLS_DIR / "splashos_tools.py"
+    server = client.attach_mcp_server(
+        MCP_SERVER_NAME, script=str(script), script_args=[]
+    )
+    tools = [t["registry_name"] for t in server["tools"]]
+    print(f"attached MCP server {MCP_SERVER_NAME} ({len(tools)} tools)")
+    for name in tools:
+        print(f"  - {name}")
 
 
 def watch_task(client: MermaidClient, args: argparse.Namespace, task_id: int) -> int:
@@ -107,13 +109,13 @@ def watch_task(client: MermaidClient, args: argparse.Namespace, task_id: int) ->
     # start printing from the end of the current buffer so output from
     # earlier tasks isn't re-printed
     try:
-        live_cursor = client.get("/live").get("total", 0)
+        live_cursor = client.live_output().get("total", 0)
     except MermaidServerError:
         live_cursor = 0
     while True:
         # stream live model output (tokens) as it arrives
         try:
-            live = client.get("/live")
+            live = client.live_output()
             text = live.get("text", "")
             total = live.get("total", 0)
             if total > live_cursor and text:
@@ -255,7 +257,7 @@ def main() -> int:
     parser.add_argument(
         "--no-tools",
         action="store_true",
-        help="skip custom-tool registration for this run",
+        help="skip MCP tool attachment for this run",
     )
     args = parser.parse_args()
 
@@ -271,7 +273,7 @@ def main() -> int:
         return 0
     if args.continue_id is not None:
         try:
-            client.post(f"/tasks/{args.continue_id}/retry")
+            client.retry_task(args.continue_id)
         except MermaidServerError as exc:
             print(f"error: cannot continue task #{args.continue_id}: {exc}")
             return 1
@@ -282,7 +284,7 @@ def main() -> int:
 
     register_agents(client)
     if not args.no_tools:
-        register_tools(client)
+        attach_tools(client)
 
     if args.setup:
         print("setup complete")
